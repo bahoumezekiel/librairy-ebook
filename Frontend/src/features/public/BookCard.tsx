@@ -28,12 +28,39 @@ export function AccessTag({ price }: { price: number | null }) {
   );
 }
 
-/** Prix d'un livre, ou étiquette verte « Gratuit ». Utilisé sur la fiche du livre. */
-export function PriceTag({ price, className = "" }: { price: number | null; className?: string }) {
-  return price === null ? (
-    <span className={`bg-leaf-soft px-2.5 py-1 text-leaf-strong ${LABEL} ${className}`}>Gratuit</span>
-  ) : (
-    <span className={`font-bold tabular-nums ${className}`}>{formatMoney(price)}</span>
+/** Remise affichée, en pourcentage entier : c'est ce que le client retient. */
+export const discount = (price: number, promo: number) => Math.round((1 - promo / price) * 100);
+
+/** Ce qu'il reste à courir : « 3 jours », « 5 heures », « 12 minutes ». */
+export function remaining(endsAt: string) {
+  const minutes = Math.max(0, Math.round((new Date(endsAt).getTime() - Date.now()) / 60_000));
+  if (minutes >= 48 * 60) return `${Math.round(minutes / 1440)} jours`;
+  if (minutes >= 90) return `${Math.round(minutes / 60)} heures`;
+  return `${minutes} minute${minutes > 1 ? "s" : ""}`;
+}
+
+/**
+ * Prix d'un livre sur sa fiche : « Gratuit », le prix, ou le prix promotionnel.
+ *
+ * En promotion, le prix habituel s'affiche barré à côté du nouveau. Il n'est jamais
+ * inventé pour grossir la remise : c'est celui qui était demandé la veille, et celui
+ * qui sera redemandé à la fin de l'offre.
+ */
+export function PriceTag({ book, className = "" }: { book: CatalogBook; className?: string }) {
+  if (book.price === null) {
+    return <span className={`bg-leaf-soft px-2.5 py-1 text-leaf-strong ${LABEL} ${className}`}>Gratuit</span>;
+  }
+  if (!book.promo) {
+    return <span className={`font-bold tabular-nums ${className}`}>{formatMoney(book.price)}</span>;
+  }
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <span className={`font-bold tabular-nums ${className}`}>{formatMoney(book.promo.price)}</span>
+      <span className="text-lg tabular-nums text-muted line-through">{formatMoney(book.price)}</span>
+      <span className={`bg-brand px-2.5 py-1 text-ink ${LABEL}`}>
+        −{discount(book.price, book.promo.price)} %
+      </span>
+    </span>
   );
 }
 
@@ -65,6 +92,11 @@ export function BookCard({ book }: { book: CatalogBook }) {
           />
           {isNew(book.published_at) && (
             <span className={`absolute left-0 top-0 bg-ink px-3 py-2 text-white ${LABEL}`}>Nouveau</span>
+          )}
+          {book.promo && book.price !== null && (
+            <span className={`absolute right-0 top-0 bg-brand px-3 py-2 text-ink ${LABEL}`}>
+              −{discount(book.price, book.promo.price)} %
+            </span>
           )}
           <span
             className="absolute right-0 top-1/2 grid size-12 -translate-y-1/2 translate-x-full place-items-center bg-brand text-ink transition-transform duration-300 group-hover:translate-x-0"

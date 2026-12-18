@@ -10,9 +10,14 @@ from .models import SEARCH_CONFIG, Book
 # Les livres sans note et les livres gratuits (sans prix) sont placés du côté logique.
 SORTS = {
     "rating": [F("rating_average").desc(nulls_last=True), "-rating_count"],
-    "price_asc": [F("price").asc(nulls_first=True)],
-    "price_desc": [F("price").desc(nulls_last=True)],
+    "price_asc": [F("sort_price").asc(nulls_first=True)],
+    "price_desc": [F("sort_price").desc(nulls_last=True)],
 }
+
+# Ces tris portent sur le prix réellement demandé : trier sur le prix habituel placerait
+# un livre en promotion loin de ce que le client paiera. L'expression n'est calculée que
+# pour eux, et non sur chaque liste.
+PRICE_SORTS = {"price_asc", "price_desc"}
 
 
 class BookFilter(filters.FilterSet):
@@ -38,4 +43,6 @@ class BookFilter(filters.FilterSet):
         )
 
     def apply_sort(self, queryset, name, value):
+        if value in PRICE_SORTS:
+            queryset = queryset.with_sort_price()
         return queryset.order_by(*SORTS[value], *Book._meta.ordering)

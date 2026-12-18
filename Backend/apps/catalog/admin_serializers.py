@@ -3,10 +3,12 @@
 import logging
 from pathlib import PurePath
 
+from django.db import transaction
 from rest_framework import serializers
 
 from .models import Book, Category
-from .validators import MIN_PRICE, check_book_file, check_cover
+from .tasks import prepare_book_sample
+from .validators import MIN_PRICE, check_book_file, check_cover, check_promo
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +46,8 @@ class AdminBookSerializer(serializers.ModelSerializer):
             "format",
             "is_free",
             "price",
+            "promo_price",
+            "promo_ends_at",
             "is_published",
             "rating_average",
             "rating_count",
@@ -68,7 +72,13 @@ class AdminBookSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if "file" in attrs:
             attrs["format"] = PurePath(attrs["file"].name).suffix[1:]
+        check_promo(self.instance, attrs)
         return attrs
+
+    def create(self, validated_data):
+        book = super().create(validated_data)
+        self._rebuild_sample(book.pk)
+        return book
 
     def update(self, instance, validated_data):
         """Enregistre les modifications, puis retire du stockage les fichiers remplacés."""
@@ -85,4 +95,18 @@ class AdminBookSerializer(serializers.ModelSerializer):
                 # La modification est déjà enregistrée : elle ne doit pas échouer pour
                 # un ancien fichier resté en place. Le ménage se fera plus tard.
                 logger.warning("Ancien fichier « %s » non supprimé du stockage", name)
+
+        # Un nouveau fichier, ou un prix qui apparaît ou disparaît, change l'extrait
+        # gratuit : il est reconstruit à part, car un gros PDF prend plusieurs secondes.
+        if {"file", "price"} & validated_data.keys():
+            self._rebuild_sample(instance.pk)
         return instance
+
+    @staticmethod
+    def _rebuild_sample(book_pk):
+        """Demande l'extrait, une fois le livre réellement enregistré en base.
+
+        `on_commit` plutôt qu'un appel direct : la tâche part sur un autre processus, qui
+        ne verrait rien si la transaction n'était pas encore validée.
+        """
+        transaction.on_commit(lambda: prepare_book_sample.delay(book_pk))

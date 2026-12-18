@@ -36,6 +36,9 @@ export interface Book {
   is_free: boolean;
   /** Prix en FCFA, `null` pour un livre gratuit. */
   price: number | null;
+  /** Prix promotionnel et fin de l'offre : tous deux posés, ou tous deux `null`. */
+  promo_price: number | null;
+  promo_ends_at: string | null;
   is_published: boolean;
   /** Note moyenne sur 5, `null` tant que le livre n'a aucune note. */
   rating_average: number | null;
@@ -54,6 +57,10 @@ export interface CatalogBook {
   author: string;
   description: string;
   cover: string;
+  /** Adresse de l'extrait gratuit, ou `null` : les livres gratuits et les trop courts n'en ont pas. */
+  sample: string | null;
+  /** Promotion en cours, ou `null`. Une promotion échue n'est jamais exposée. */
+  promo: { price: number; ends_at: string } | null;
   category: CatalogCategory;
   format: "pdf" | "epub";
   is_free: boolean;

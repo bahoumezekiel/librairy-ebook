@@ -28,6 +28,9 @@ const page = <T extends string>(load: () => Promise<Record<T, () => ReactNode>>,
 // public n'ont aucune raison de télécharger tant qu'ils n'ouvrent pas un livre acheté.
 const ReaderPage = page(() => import("@/pages/ReaderPage"), "ReaderPage");
 
+// Même poids, et même raison de n'être chargé qu'à l'ouverture : l'extrait embarque PDF.js.
+const SamplePage = page(() => import("@/pages/SamplePage"), "SamplePage");
+
 // L'interface admin est chargée à part : les visiteurs du site public ne la téléchargent pas.
 const AdminLayout = lazy(() =>
   import("@/features/admin/AdminLayout").then((module) => ({ default: module.AdminLayout })),
@@ -72,6 +75,15 @@ export const router = createBrowserRouter([
   // Arrivée du lien reçu par e-mail. Hors d'`AuthLayout`, qui renvoie ailleurs un
   // utilisateur déjà connecté : il doit pouvoir changer son mot de passe quand même.
   { path: "/mot-de-passe/:uid/:token", element: <ResetPasswordPage /> },
+  // Extrait gratuit : plein écran comme le lecteur, mais ouvert à tous — c'est le but.
+  {
+    path: "/livres/:slug/extrait",
+    element: (
+      <Suspense fallback={<ReaderLoader />}>
+        <SamplePage />
+      </Suspense>
+    ),
+  },
   // Lecteur en plein écran, hors de la mise en page du site.
   {
     path: "/lire/:slug",

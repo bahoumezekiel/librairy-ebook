@@ -324,6 +324,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.orders.tasks.sync_pending_payments",
         "schedule": timedelta(minutes=5),
     },
+    # Relance les commandes restées sans paiement. Le quart d'heure suffit : le délai
+    # réel est celui de la tâche (deux heures), que ce passage ne fait que constater.
+    "remind-abandoned-orders": {
+        "task": "apps.orders.tasks.remind_abandoned_orders",
+        "schedule": timedelta(minutes=15),
+    },
 }
 
 # --- Journalisation ---------------------------------------------------------

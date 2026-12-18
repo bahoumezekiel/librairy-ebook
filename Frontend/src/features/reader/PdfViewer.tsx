@@ -8,7 +8,7 @@
 
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -94,10 +94,12 @@ interface PdfViewerProps {
   zoom: number;
   onProgress: (page: number, pages: number) => void;
   onError: () => void;
+  /** Affiché sous la dernière page : l'extrait y propose le livre complet. */
+  footer?: ReactNode;
 }
 
 /** Mémorisé : la barre du lecteur se met à jour à chaque page sans redessiner le livre. */
-export const PdfViewer = memo(function PdfViewer({ data, zoom, onProgress, onError }: PdfViewerProps) {
+export const PdfViewer = memo(function PdfViewer({ data, zoom, onProgress, onError, footer }: PdfViewerProps) {
   const container = useRef<HTMLDivElement>(null);
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
   const [ratio, setRatio] = useState(1.414);
@@ -150,6 +152,7 @@ export const PdfViewer = memo(function PdfViewer({ data, zoom, onProgress, onErr
               onVisible={onVisible}
             />
           ))}
+        {document && footer}
       </div>
     </div>
   );

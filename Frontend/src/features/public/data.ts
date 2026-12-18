@@ -45,6 +45,27 @@ export function useBook(slug: string) {
   });
 }
 
+/**
+ * Octets de l'extrait gratuit d'un livre.
+ *
+ * L'extrait est public et servi par notre propre domaine, sous `/media/` : un simple
+ * `fetch` suffit, sans jeton ni déchiffrement. Le navigateur le garde trente jours, et
+ * React Query évite de le redemander en changeant de zoom.
+ */
+export function useSampleFile(url: string | null | undefined) {
+  return useQuery({
+    queryKey: ["sample", url],
+    queryFn: async () => {
+      const response = await fetch(url!);
+      if (!response.ok) throw new Error(`Extrait indisponible (${response.status})`);
+      return response.arrayBuffer();
+    },
+    enabled: Boolean(url),
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
 export function useCategories() {
   return useQuery({
     queryKey: ["categories"],

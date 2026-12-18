@@ -31,6 +31,9 @@ contient à la fois l'espace public et le back-office de l'administrateur.
 | **Catalogue** | Recherche en français (accents ignorés), filtres par catégorie, gratuit ou payant, tri par note ou par prix |
 | **Livres gratuits** | Téléchargement direct, sans même créer de compte |
 | **Livres payants** | Achat par mobile money via Genius Pay, puis lecture dans le lecteur intégré |
+| **Commande oubliée** | Un e-mail deux heures après une commande restée sans paiement, pour la reprendre — une seule fois, et jamais à qui possède déjà le livre |
+| **Promotions** | Un prix réduit et une date de fin : le prix habituel s'affiche barré, avec la remise en pourcentage et le temps restant |
+| **Extrait gratuit** | Les premières pages d'un livre payant — jusqu'à douze, jamais plus du tiers — lisibles sans compte ni paiement, dans le même lecteur |
 | **Lecture hors ligne** | Le livre acheté est enregistré chiffré sur l'appareil et s'ouvre sans réseau |
 | **Notes** | Une note de 1 à 5 étoiles par livre acheté |
 | **Mot de passe oublié** | Un lien envoyé par e-mail, valable une heure et utilisable une seule fois |
@@ -91,6 +94,13 @@ texte non sélectionnable, filigrane nominatif.
 **Le site et l'API partagent un seul nom de domaine.** Ce n'est pas un détail de confort :
 la session repose sur un cookie `SameSite=Strict`, qui n'est jamais envoyé vers un autre
 site. C'est Nginx qui réunit les deux sous la même adresse.
+
+**Une adresse partagée montre le livre.** Collée dans WhatsApp ou Facebook, elle
+n'afficherait rien : les robots qui composent ces aperçus n'exécutent pas JavaScript, et
+ne verraient qu'une application vide. Nginx les reconnaît et les dirige vers Django, qui
+leur rend une page portant le titre, la couverture et le prix — ceux de la page réelle, et
+non une promesse différente. Un visiteur, lui, reçoit l'application comme d'habitude, et
+Googlebot aussi : lui servir autre chose serait du « cloaking ».
 
 **Les couvertures aussi.** Nginx relaie le stockage objet sous `/media/` : les images
 viennent du domaine du site, et le stockage ne quitte jamais le réseau privé de la
@@ -168,6 +178,7 @@ fasolib/
 │   ├── nginx/
 │   │   ├── forwarded.conf        protocole vu du client, transmis à Django
 │   │   ├── limites.conf          vraie adresse du client, et limitation du débit
+│   │   ├── partage.conf          robots d'aperçu (WhatsApp, Facebook) reconnus
 │   │   ├── common.conf           corps du serveur : routes, cache, en-têtes de sécurité
 │   │   ├── proxy-api.conf        transmission à l'API, commune aux trois routes
 │   │   └── http.conf             le serveur qu'embarque l'image (Traefik fait le HTTPS)
@@ -580,6 +591,7 @@ une suite de vérifications dont chacune suffirait, seule, à faire échouer l'a
 | Ce qu'un attaquant tenterait | Ce qui l'en empêche |
 |---|---|
 | Payer 100 F un livre à 5 000 F | Le prix n'est **jamais** lu dans la requête : la commande est créée à partir du prix du livre en base |
+| Payer le prix d'une promotion terminée | Le montant est **figé à la commande** et confirmé tel quel auprès de Genius Pay. Une promotion qui s'achève pendant le paiement ne change plus rien, dans un sens comme dans l'autre |
 | Annoncer un paiement qui n'a pas eu lieu | Aucune notification n'accorde de livre : le paiement est **relu auprès de Genius Pay** avant toute décision (voir [§ 2](#un-paiement-nest-jamais-cru-sur-parole)) |
 | Falsifier une notification | Le SDK vérifie la **signature HMAC-SHA256** et l'horodatage avant même que notre code ne la voie |
 | Rejouer une notification valide | Chaque notification porte un identifiant unique, enregistré : la seconde fois, elle est ignorée |

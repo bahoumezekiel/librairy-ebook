@@ -1,8 +1,9 @@
 """Routes racine de l'API."""
 
-from django.urls import include, path
+from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from apps.catalog.share import book_preview, site_preview
 from apps.orders.simulation import SimulatedPaymentView
 
 from .health import health
@@ -30,6 +31,11 @@ urlpatterns = [
     path("geniuspay/", include("geniuspay.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
+    # Aperçus de partage. Ces deux adresses sont celles du site, et non de l'API : Nginx
+    # n'y envoie que les robots d'aperçu, qui n'exécutent pas JavaScript (voir
+    # apps/catalog/share.py). Un visiteur, lui, reçoit l'application React.
+    re_path(r"^livres/(?P<slug>[-\w]+)/?$", book_preview, name="book-preview"),
+    path("", site_preview, name="site-preview"),
 ]
 
 handler404 = "config.exceptions.not_found"

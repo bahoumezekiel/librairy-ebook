@@ -9,7 +9,7 @@ import { cascade, fadeUp, Reveal } from "@/components/motion";
 import { Stars } from "@/components/Stars";
 import { useToast } from "@/components/Toast";
 import { useSession } from "@/features/auth/session";
-import { BOOK_GRID, BookCard, isNew, PriceTag } from "@/features/public/BookCard";
+import { BOOK_GRID, BookCard, isNew, PriceTag, remaining } from "@/features/public/BookCard";
 import { useBook, useBooks, useLibrary, usePlaceOrder } from "@/features/public/data";
 import { RatingInput } from "@/features/public/RatingInput";
 import { formatRating } from "@/lib/format";
@@ -166,10 +166,24 @@ export function BookPage() {
           </motion.div>
 
           <motion.div variants={fadeUp} className="mt-8 max-w-md border border-line bg-white p-6 shadow-card">
-            <PriceTag price={data.price} className={data.is_free ? "text-sm" : "text-3xl"} />
+            <PriceTag book={data} className={data.is_free ? "text-sm" : "text-3xl"} />
+            {data.promo && (
+              <p className="mt-2 text-sm font-bold text-brand-strong">
+                Offre valable encore {remaining(data.promo.ends_at)}
+              </p>
+            )}
             <div className="mt-5">
               <MainAction book={data} owned={owned} />
             </div>
+            {data.sample && !owned && (
+              <Link
+                to={`/livres/${data.slug}/extrait`}
+                className="mt-3 flex h-12 w-full items-center justify-center gap-2 border border-ink text-sm font-bold text-ink transition-colors duration-150 hover:bg-ink hover:text-white"
+              >
+                <BookOpen className="size-4" aria-hidden />
+                Lire un extrait
+              </Link>
+            )}
             <ul className="mt-6 space-y-3 text-sm text-muted">
               {facts.map(({ icon: Icon, text }) => (
                 <li key={text} className="flex items-center gap-3">

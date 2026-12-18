@@ -30,6 +30,8 @@ const bookSchema = (isEdit: boolean) =>
       category: required("Choisissez une catégorie."),
       kind: z.enum(["free", "paid"]),
       price: z.string(),
+      promo_price: z.string(),
+      promo_ends_at: z.string(),
       is_published: z.boolean(),
       cover: z.custom<FileList>().optional(),
       file: z.custom<FileList>().optional(),
@@ -40,6 +42,20 @@ const bookSchema = (isEdit: boolean) =>
 
       if (values.kind === "paid" && !(Number.isInteger(+values.price) && +values.price >= MIN_PRICE)) {
         issue("price", `Saisissez un prix d'au moins ${MIN_PRICE} FCFA, sans décimales.`);
+      }
+      // Une promotion n'existe qu'entière, et toujours sous le prix habituel : les mêmes
+      // règles qu'au serveur, pour que l'administrateur les voie sans attendre la réponse.
+      if (values.kind === "paid" && (values.promo_price || values.promo_ends_at)) {
+        const promo = +values.promo_price;
+        if (!values.promo_price || !values.promo_ends_at) {
+          issue("promo_price", "Renseignez le prix promotionnel et sa fin, ou laissez les deux vides.");
+        } else if (!(Number.isInteger(promo) && promo >= MIN_PRICE)) {
+          issue("promo_price", `Saisissez un prix d'au moins ${MIN_PRICE} FCFA, sans décimales.`);
+        } else if (promo >= +values.price) {
+          issue("promo_price", "Le prix promotionnel doit être inférieur au prix habituel.");
+        } else if (new Date(values.promo_ends_at) <= new Date()) {
+          issue("promo_ends_at", "La fin de la promotion doit être à venir.");
+        }
       }
       if (!isEdit && !values.cover?.length) issue("cover", "Choisissez une couverture.");
       if (!isEdit && !values.file?.length) issue("file", "Choisissez le fichier du livre.");
@@ -60,6 +76,12 @@ function useObjectUrl(file: File | undefined) {
   return url;
 }
 
+/** ISO reçu du serveur → valeur d'un champ `datetime-local`, qui attend l'heure locale. */
+const toLocalInput = (iso: string) => {
+  const date = new Date(iso);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
+
 function toFormData(values: BookValues) {
   const data = new FormData();
   for (const key of ["title", "author", "description", "category"] as const) {
@@ -67,6 +89,10 @@ function toFormData(values: BookValues) {
   }
   // Un prix vide rend le livre gratuit.
   data.set("price", values.kind === "paid" ? values.price : "");
+  // Deux champs vides retirent la promotion — y compris quand le livre redevient gratuit.
+  const enPromo = values.kind === "paid" && Boolean(values.promo_price && values.promo_ends_at);
+  data.set("promo_price", enPromo ? values.promo_price : "");
+  data.set("promo_ends_at", enPromo ? new Date(values.promo_ends_at).toISOString() : "");
   data.set("is_published", String(values.is_published));
   if (values.cover?.[0]) data.set("cover", values.cover[0]);
   if (values.file?.[0]) data.set("file", values.file[0]);
@@ -96,6 +122,8 @@ export function BookForm({ book, onDone }: BookFormProps) {
       category: book?.category ?? "",
       kind: book?.price ? "paid" : "free",
       price: book?.price ? String(book.price) : "",
+      promo_price: book?.promo_price ? String(book.promo_price) : "",
+      promo_ends_at: book?.promo_ends_at ? toLocalInput(book.promo_ends_at) : "",
       is_published: book?.is_published ?? false,
     },
   });
@@ -185,22 +213,62 @@ export function BookForm({ book, onDone }: BookFormProps) {
       </div>
 
       {watch("kind") === "paid" && (
-        <Field
-          label="Prix (FCFA)"
-          htmlFor="book-price"
-          error={errors.price?.message}
-          hint={`${MIN_PRICE} FCFA au minimum.`}
-        >
-          <input
-            id="book-price"
-            type="number"
-            min={MIN_PRICE}
-            step={1}
-            className={INPUT_CLASS}
-            aria-invalid={Boolean(errors.price)}
-            {...register("price")}
-          />
-        </Field>
+        <>
+          <Field
+            label="Prix (FCFA)"
+            htmlFor="book-price"
+            error={errors.price?.message}
+            hint={`${MIN_PRICE} FCFA au minimum.`}
+          >
+            <input
+              id="book-price"
+              type="number"
+              min={MIN_PRICE}
+              step={1}
+              className={INPUT_CLASS}
+              aria-invalid={Boolean(errors.price)}
+              {...register("price")}
+            />
+          </Field>
+
+          <fieldset className="rounded-xl border border-line p-5">
+            <legend className="px-2 text-sm font-bold">Promotion</legend>
+            <p className="mb-4 text-sm text-muted">
+              Le prix ci-dessus s'affichera barré, à côté du prix promotionnel et de la remise.
+              Laissez les deux champs vides pour ne pas faire de promotion.
+            </p>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field
+                label="Prix promotionnel (FCFA)"
+                htmlFor="book-promo-price"
+                error={errors.promo_price?.message}
+              >
+                <input
+                  id="book-promo-price"
+                  type="number"
+                  min={MIN_PRICE}
+                  step={1}
+                  className={INPUT_CLASS}
+                  aria-invalid={Boolean(errors.promo_price)}
+                  {...register("promo_price")}
+                />
+              </Field>
+              <Field
+                label="Fin de la promotion"
+                htmlFor="book-promo-ends"
+                error={errors.promo_ends_at?.message}
+              >
+                <input
+                  id="book-promo-ends"
+                  type="datetime-local"
+                  className={INPUT_CLASS}
+                  aria-invalid={Boolean(errors.promo_ends_at)}
+                  {...register("promo_ends_at")}
+                />
+              </Field>
+            </div>
+          </fieldset>
+        </>
       )}
 
       <div className="grid gap-5 sm:grid-cols-2">

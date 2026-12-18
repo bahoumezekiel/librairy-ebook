@@ -51,7 +51,10 @@ def place_order(user, book):
     if resumed:
         return resumed
 
-    order = Order.objects.create(user=user, book=book, amount=book.price)
+    # `effective_price`, et non `price` : une promotion en cours est facturée au client.
+    # Le montant est figé ici — une promotion qui s'achève pendant le paiement ne change
+    # plus rien, puisque la relecture compare au montant de la commande.
+    order = Order.objects.create(user=user, book=book, amount=book.effective_price)
     try:
         remote = gateway.create_payment(order)
     except gateway.GatewayError:

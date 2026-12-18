@@ -1,0 +1,29 @@
+{% comment %}
+Page servie aux seuls robots d'aperçu (voir apps/catalog/share.py). Elle est volontairement
+nue : ces robots ne lisent que l'en-tête. Le corps n'existe que pour ceux qui l'affichent
+tout de même, et pour qu'un humain tombé ici retrouve son chemin.
+{% endcomment %}<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>{{ title }}</title>
+    <meta name="description" content="{{ description }}" />
+    <link rel="canonical" href="{{ url }}" />
+
+    <meta property="og:site_name" content="FasoLib" />
+    <meta property="og:type" content="{{ og_type }}" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:title" content="{{ title }}" />
+    <meta property="og:description" content="{{ description }}" />
+    <meta property="og:url" content="{{ url }}" />
+    <meta property="og:image" content="{{ image }}" />
+    <meta property="og:image:alt" content="Couverture de {{ title }}" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <h1>{{ title }}</h1>
+    <p>{{ description }}</p>
+    <p><img src="{{ image }}" alt="Couverture de {{ title }}" width="300" /></p>
+    <p><a href="{{ url }}">Ouvrir sur FasoLib</a></p>
+  </body>
+</html>

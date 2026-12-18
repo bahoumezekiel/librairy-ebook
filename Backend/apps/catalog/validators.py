@@ -7,6 +7,7 @@ envoyé par le navigateur. Le fichier est ensuite renommé d'après ce type.
 
 import zipfile
 
+from django.utils import timezone
 from pypdf import PdfReader
 from rest_framework.exceptions import ValidationError
 
@@ -22,6 +23,38 @@ MAX_COVER_SIDE = 5000
 
 # Formats d'image acceptés (noms Pillow) et extension enregistrée.
 COVER_EXTENSIONS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+
+
+def check_promo(instance, attrs):
+    """
+    Valide la promotion telle que le livre sera enregistré, champs modifiés compris.
+
+    Une modification partielle ne porte qu'un champ : les autres sont relus sur le livre
+    existant, sans quoi un prix réduit pourrait passer sous un prix qu'on vient de baisser.
+    """
+
+    def valeur(champ):
+        return attrs[champ] if champ in attrs else getattr(instance, champ, None)
+
+    price, promo, fin = valeur("price"), valeur("promo_price"), valeur("promo_ends_at")
+
+    if promo is None and fin is None:
+        return
+    if promo is None or fin is None:
+        raise ValidationError(
+            {"promo_price": "Une promotion demande un prix réduit et une date de fin."}
+        )
+    if price is None:
+        raise ValidationError({"promo_price": "Un livre gratuit ne peut pas être en promotion."})
+    if promo >= price:
+        raise ValidationError(
+            {"promo_price": f"Le prix promotionnel doit être inférieur à {price} FCFA."}
+        )
+    if promo < MIN_PRICE:
+        # Le prestataire refuse en dessous : la promotion rendrait l'achat impossible.
+        raise ValidationError({"promo_price": f"Le minimum accepté est de {MIN_PRICE} FCFA."})
+    if fin <= timezone.now():
+        raise ValidationError({"promo_ends_at": "La fin de la promotion doit être à venir."})
 
 
 def check_cover(cover):

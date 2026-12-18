@@ -8,7 +8,7 @@ from django.contrib.postgres.indexes import GinIndex
 from django.contrib.postgres.search import SearchVector, SearchVectorField
 from django.core.files.storage import storages
 from django.db import models
-from django.db.models import Avg, Count
+from django.db.models import Avg, Case, Count, F, Q, When
 from django.db.models.functions import Round
 from django.utils import timezone
 from django.utils.text import slugify
@@ -33,6 +33,10 @@ def cover_path(instance, filename):
 
 def book_path(instance, filename):
     return random_path("books", filename)
+
+
+def sample_path(instance, filename):
+    return random_path("samples", filename)
 
 
 class SluggedModel(models.Model):
@@ -74,7 +78,23 @@ class Category(SluggedModel):
         return self.name
 
 
+def on_sale():
+    """Condition d'une promotion en cours : un prix réduit, et une fin encore à venir."""
+    return Q(promo_price__isnull=False, promo_ends_at__gt=timezone.now())
+
+
 class BookQuerySet(models.QuerySet):
+    def with_sort_price(self):
+        """
+        Ajoute le prix réellement demandé, pour trier dessus.
+
+        Le nom diffère de la propriété `Book.effective_price`, qui dit la même chose côté
+        Python : une annotation ne peut pas porter le nom d'une propriété du modèle.
+        """
+        return self.annotate(
+            sort_price=Case(When(on_sale(), then=F("promo_price")), default=F("price"))
+        )
+
     def with_ratings(self):
         """Ajoute à chaque livre sa note moyenne (une décimale) et son nombre de notes."""
         return self.annotate(
@@ -95,9 +115,17 @@ class Book(SluggedModel):
     description = models.TextField()
     cover = models.ImageField(upload_to=cover_path, storage=public_storage)
     file = models.FileField(upload_to=book_path)
+    # Premières pages d'un livre payant, lisibles sans acheter. Construit par une tâche
+    # (apps/catalog/tasks.py), rangé avec les couvertures : c'est fait pour être lu de tous.
+    sample = models.FileField(upload_to=sample_path, storage=public_storage, blank=True)
     format = models.CharField(max_length=4, choices=Format)
     # Prix en francs CFA. Un prix vide signifie que le livre est gratuit.
     price = models.PositiveIntegerField(null=True, blank=True)
+    # Promotion : un prix réduit et sa date de fin, tous deux posés ou tous deux vides.
+    # `price` reste le prix habituel, celui qui s'affiche barré — jamais un prix inventé
+    # pour grossir la remise : ce serait une pratique commerciale trompeuse.
+    promo_price = models.PositiveIntegerField(null=True, blank=True)
+    promo_ends_at = models.DateTimeField(null=True, blank=True)
     is_published = models.BooleanField(default=False)
     # Colonne calculée par PostgreSQL : le titre pèse plus que l'auteur, puis la description.
     search_vector = models.GeneratedField(
@@ -125,7 +153,20 @@ class Book(SluggedModel):
             models.CheckConstraint(
                 condition=models.Q(price__isnull=True) | models.Q(price__gt=0),
                 name="book_free_or_positive_price",
-            )
+            ),
+            # Une promotion n'existe qu'entière : un prix réduit, une fin, et un prix
+            # habituel au-dessus. La base le garantit, quelle que soit la voie d'écriture.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(promo_price__isnull=True, promo_ends_at__isnull=True)
+                    | models.Q(
+                        promo_price__isnull=False,
+                        promo_ends_at__isnull=False,
+                        promo_price__lt=models.F("price"),
+                    )
+                ),
+                name="promo_is_whole_and_lower_than_price",
+            ),
         ]
 
     def __str__(self):
@@ -134,6 +175,24 @@ class Book(SluggedModel):
     @property
     def is_free(self):
         return self.price is None
+
+    @property
+    def is_on_sale(self):
+        """Vrai tant que la promotion court. Une promotion échue redevient invisible.
+
+        Les deux champs sont vérifiés, bien que la base les impose ensemble : d'eux
+        dépend le prix facturé, et une erreur y rendrait un livre gratuit.
+        """
+        return (
+            self.promo_price is not None
+            and self.promo_ends_at is not None
+            and self.promo_ends_at > timezone.now()
+        )
+
+    @property
+    def effective_price(self):
+        """Le prix réellement demandé au client, promotion comprise."""
+        return self.promo_price if self.is_on_sale else self.price
 
     def save(self, *args, **kwargs):
         # Un livre retiré puis republié garde sa date : il n'est annoncé qu'une fois.
@@ -144,8 +203,8 @@ class Book(SluggedModel):
     def delete(self, *args, **kwargs):
         """Supprime le livre, puis ses fichiers une fois la suppression acceptée par la base."""
         result = super().delete(*args, **kwargs)
-        self.cover.delete(save=False)
-        self.file.delete(save=False)
+        for field in (self.cover, self.file, self.sample):
+            field.delete(save=False)
         return result
 
 

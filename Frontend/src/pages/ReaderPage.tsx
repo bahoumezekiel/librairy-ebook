@@ -1,16 +1,13 @@
-import { ArrowLeft, BookX, CloudOff, LoaderCircle, Minus, Plus } from "lucide-react";
+import { ArrowLeft, BookX, CloudOff, LoaderCircle } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { Logo } from "@/components/Logo";
+import { BAR_BUTTON, ZoomControl } from "@/features/reader/chrome";
 import { EpubViewer } from "@/features/reader/EpubViewer";
 import { PdfViewer } from "@/features/reader/PdfViewer";
 import { ReaderError, useReadableBook } from "@/features/reader/readableBook";
-
-const ZOOM_STEPS = [0.75, 1, 1.25, 1.5, 2];
-const BAR_BUTTON =
-  "grid size-10 place-items-center text-white transition-colors duration-150 hover:bg-white/10 disabled:opacity-30";
 
 /** Filigrane nominatif répété en diagonale par-dessus un EPUB (les PDF ont le leur dans le fichier). */
 function Watermark({ text }: { text: string }) {
@@ -71,7 +68,6 @@ export function ReaderPage() {
   const onViewerError = useCallback(() => setFailed(true), []);
 
   const book = readable.data?.book;
-  const zoomIndex = ZOOM_STEPS.indexOf(zoom);
 
   return (
     <div
@@ -96,17 +92,7 @@ export function ReaderPage() {
           </div>
         )}
         {progress && <p className="hidden shrink-0 text-sm tabular-nums text-white/75 sm:block">{progress}</p>}
-        {book?.format === "pdf" && (
-          <div className="flex shrink-0 items-center border border-white/15">
-            <button type="button" className={BAR_BUTTON} disabled={zoomIndex <= 0} onClick={() => setZoom(ZOOM_STEPS[zoomIndex - 1])} aria-label="Réduire">
-              <Minus className="size-4" aria-hidden />
-            </button>
-            <span className="w-14 text-center text-xs tabular-nums">{Math.round(zoom * 100)} %</span>
-            <button type="button" className={BAR_BUTTON} disabled={zoomIndex >= ZOOM_STEPS.length - 1} onClick={() => setZoom(ZOOM_STEPS[zoomIndex + 1])} aria-label="Agrandir">
-              <Plus className="size-4" aria-hidden />
-            </button>
-          </div>
-        )}
+        {book?.format === "pdf" && <ZoomControl zoom={zoom} onChange={setZoom} />}
       </header>
 
       <main className="relative min-h-0 flex-1">
